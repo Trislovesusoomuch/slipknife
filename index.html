@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Slipknife</title>
+<meta name="claude:search" content="Slipknife is a fast first-person shooter played in the browser: a free-for-all arena match against seven bots on a sunny whitewashed Greek island with blue domes. Slide, hop and air-strafe, earn streak medals up to a 30-kill nuke, build classes with attachments, perks and throwables, and unlock weapon camos, knife finishes, outfits, gloves, emblems and banners on a saved profile with daily challenges. Similar to Krunker-style arena FPS games with CS-style knife skins and inspects.">
+<meta name="slipknife-server" content="">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover,interactive-widget=overlays-content">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="format-detection" content="telephone=no"><meta name="theme-color" content="#0b1f4d">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,62..125,400..900;1,62..125,400..900&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.min.js"}}</script>
+</head>
+<body class="loading">
+<canvas id="view"></canvas>
+
+<div id="hud" aria-hidden="true">
+  <div id="vig"></div><div id="scope"><i></i></div>
+  <div id="cross"><i></i><i></i><i></i><i></i><b></b></div><div id="mark"><b></b><i></i><i></i><i></i><i></i></div>
+  <div id="dirs"></div><div id="nums"></div><div id="tag"><span></span><i><b></b></i></div>
+  <div id="top"><div id="lead"></div><div id="clock"></div><div id="you"></div></div>
+  <div id="goal"></div><div id="track"></div><div id="medal"><div></div><b></b><span></span></div><div id="nuke"><b></b><span></span></div>
+  <div id="feed"></div>
+  <div id="kill"><div id="medals"></div><div id="kname"></div><div id="kxp"></div></div>
+  <div id="hp"><strong></strong><div><i></i></div></div>
+  <div id="thr"><i><svg viewBox="0 0 40 40" aria-hidden="true"><path class="k" d="M33 4c0 8-5 14-12 18l-4-4C21 11 27 5 33 4zM15 20l5 5-3 2 1 2-8 8-4-4 8-8 2 1z"/><path class="f" d="M17 6h7l6 5-2 3-5-3v3c5 2 8 6 8 11a11 11 0 0 1-22 0c0-5 3-9 8-11z"/></svg></i><kbd>G</kbd><span></span></div>
+  <div id="speed"></div>
+  <div id="ammo"><div id="insp"><kbd>F</kbd> Inspect</div><div id="gname"></div><strong></strong><span></span></div>
+  <div id="hint"></div>
+  <div id="dead"><span></span><p></p></div>
+</div>
+<div id="safe"></div>
+<div id="pad"><div id="stick"><i></i></div></div>
+<div id="lay" role="toolbar" aria-label="Button layout"><b></b><button id="lay-less" aria-label="Smaller">−</button><button id="lay-more" aria-label="Bigger">+</button><button id="lay-hide">Hide</button><button id="lay-reset">Reset</button><button id="lay-done">Done</button></div>
+<div id="flash"></div>
+<div id="board"><h2>Scoreboard</h2><table></table></div>
+
+<main id="menu">
+  <header><h1>Slipknife</h1><nav id="tabs" aria-label="Sections"><button data-tab="home">Play</button><button data-tab="class">Create a class</button><button data-tab="profile">Profile</button></nav><b id="now">Edit class</b><div id="tools"><button id="back">Back to match</button><claude-share></claude-share><button id="cog">Settings</button></div></header>
+  <section id="left"></section>
+  <div id="stage" aria-hidden="true"><div id="note" role="status"></div></div><div id="mid"></div>
+  <section id="right"></section>
+</main>
+<div id="pause"><div role="dialog" aria-label="Paused"><button id="resume">Resume</button><div id="msg" role="status"></div><h2>Class</h2><div id="pclass" role="radiogroup" aria-label="Class"></div><button id="edit">Edit class</button><div id="popts"></div><button class="wide mover">Move buttons</button><div id="share"><b id="room"></b><button id="copy">Copy invite link</button></div><button id="quit">Leave match</button></div></div>
+<dialog id="set"><h2>Settings</h2><form method="dialog"><div id="opts"></div><section id="topts"><h3>Touch controls</h3><div id="topt"></div><button type="button" class="wide mover">Move and resize buttons</button></section><section id="clip" hidden><h3>Clips</h3><div id="clipo"></div><p class="fine">Works against bots and in private rooms. Always off in quick match.</p></section><h3 class="keyed">Controls</h3><div id="keys"></div><button>Done</button></form></dialog>
+<dialog id="mv"><h2>Move my profile</h2><p class="fine">This code holds your whole profile. Copy it here and paste it on the other page or device. Keep it to yourself: whoever has it gets your unlocks.</p><textarea id="mvcode" rows="5" aria-label="Profile code" spellcheck="false" autocomplete="off"></textarea><div class="two mvb"><button id="mvcopy">Copy my code</button><button id="mvclear">I have a code</button><button id="mvuse">Use code</button></div><p id="mvsay" role="status"></p><button id="mvx">Close</button></dialog>
+<dialog id="mp"><h2>Play online</h2><button class="big" id="quick">Quick match</button><p class="fine" id="mpwhat"></p><h3>With friends</h3><div class="two"><button id="make">Make a private room</button><form id="byCode"><input id="roomcode" maxlength="5" placeholder="Room code" aria-label="Room code" autocomplete="off" autocapitalize="characters" spellcheck="false"><button>Join</button></form></div><label class="tick">Fill empty places with bots<input type="checkbox" id="fill" checked></label><p id="mpsay" role="status"></p><button id="mpx">Close</button></dialog>
+<dialog id="hello"><h2></h2><p>These help when you are playing with your thumbs. You can change them any time in Settings.</p><form method="dialog"><div id="helps"></div><button id="hi">Start playing</button></form></dialog>
+<div id="over"><div><h2></h2><p></p><div id="earned"></div><table></table><div class="row"><button id="again">Play again</button><button id="leave">Home</button><span id="wait" role="status"></span></div></div></div>
+<div id="load"><div><b>Slipknife</b><p>Starting up</p><span><i></i></span></div></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

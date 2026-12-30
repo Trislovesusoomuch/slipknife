@@ -1,0 +1,14 @@
+# Render.com blueprint: one free web service
+services:
+  - type: web
+    name: slipknife
+    runtime: docker
+    plan: free
+    region: virginia
+    healthCheckPath: /healthz
+    numInstances: 1
+    autoDeploy: true
+    envVars:
+      # behind Render everyone can look like one address, so the per-address limit is set to the whole server
+      - key: MAX_PER_IP
+        value: "200"

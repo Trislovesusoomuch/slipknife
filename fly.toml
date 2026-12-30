@@ -1,0 +1,26 @@
+# Fly.io settings. Nothing happens until you run "fly launch" yourself. Pick your own app name and the region nearest your friends.
+app = "slipknife-change-me"
+primary_region = "iad"
+
+[build]
+
+[env]
+  PORT = "8080"
+  IP_HEADER = "fly-client-ip"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "suspend"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    path = "/healthz"
+    interval = "30s"
+    timeout = "4s"
+    grace_period = "10s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

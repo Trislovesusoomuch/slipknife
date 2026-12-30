@@ -1,0 +1,14 @@
+{
+  "name": "slipknife",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Slipknife: browser arena shooter with a multiplayer server",
+  "engines": { "node": ">=22.15" },
+  "scripts": {
+    "start": "node server/index.mjs",
+    "test": "node server/test.mjs",
+    "maps": "node tools/maps.mjs"
+  },
+  "devDependencies": { "three": "0.186.1" }
+}

@@ -16,6 +16,7 @@ import { Thrown } from './thrown.js';
 import { net, send, join, leave, pulse, sample, viewTime } from './net.js';
 import { look as aimLook, drop as aimDrop } from './aim.js';
 import { HIT, bodies, hurt, blast, slash } from './combat.js';
+import { FX as RULES } from './abuse.js'; import { fun, setFx, feel, stunt, banner } from './stunts.js';
 import { MODES, given, onKill, score, rank } from './modes.js';
 import { save, store, level, unlocked, track, freshDay, connect, className, STREAKS, cloud } from './profile.js';
 import { ui, draw as drawUI, tab, bind, openMp, openMove, card, esc, $ } from './ui.js';
@@ -67,6 +68,7 @@ function put(f, x, y, z, yaw) {
 }
 const FANCY = ['dune', 'reef', 'crimson', 'tiger', 'carbon', 'marble', 'frost', 'koi', 'ember', 'gold', 'santorini', 'meander', 'leopard', 'splatter', 'topo', 'blossom', 'honey', 'glass', 'poseidon', 'sprinkles'];
 function fresh(md) { // a clean slate, for a match here or online
+  setFx(null, me); HIT.s = HIT.k = 1;
   mode = md; fighters.forEach(f => { f.kills = f.deaths = f.streak = f.tier = 0; f.alive = false; }); me.name = save.name; L.nukeReady = false; L.nuk = null; L.adsT = 0; nukeFx.stop(); thrown.clear(); post.fin.uniforms.exp1.value = 1; show($('#flash'), 0); $('#medal').className = ''; $('#nuke').className = ''; dressMe(); freshDay(); open0 = unlocked(); known = open0; medals = []; played = 0; save.stats.games++; clock = MODES[mode].time; lim = MODES[mode].limit; xp0 = save.xp; $('#feed').innerHTML = '';
 }
 function startMatch() {
@@ -83,7 +85,7 @@ const trace = (from, ox, oy, oz, dx, dy, dz, max) => { solids.ray(ox, oy, oz, dx
 // tint for tracers; casings and smoke only where a real cartridge went off
 const TRC = { burst: [.35, .85, 1.1], disco: 1, fish: [.35, .8, 1.1], bread: [1.2, .75, .35] }, CASE = { ar: 1, smg: 1, pistol: 1, shotgun: 1, burst: 1, lmg: 1 }, HUE = new THREE.Color(), hue = () => { HUE.setHSL(Math.random(), 1, .6); return [HUE.r * 1.3, HUE.g * 1.3, HUE.b * 1.3]; };
 function fire(f, fan) {
-  const g = f.G, id = f.gun, b = f.body, mine = f === me; if (!g.quiet && now - (f.loud || 0) > .5) { f.loud = now; for (const o of fighters) if (o !== f && o.alive && o.brain && Math.random() < .4 && Math.hypot(o.body.x - b.x, o.body.z - b.z) < 32) o.brain.hear(f); } f.cd = (f.cd > -.03 ? f.cd : 0) + 60 / (fan ? g.fan : g.rpm); f.ammo--; const calm = g.settle ? f.hold = Math.min(1, (f.hold || 0) + .05) : 0; const eye = mine ? L.eye : b.h - .18; O.x = b.x; O.y = b.y + eye; O.z = b.z; const yaw = mine ? L.yaw + L.ry : b.yaw, pit = mine ? L.pitch + L.rp : f.pitch;
+  const g = f.G, id = f.gun, b = f.body, mine = f === me; if (!g.quiet && now - (f.loud || 0) > .5) { f.loud = now; for (const o of fighters) if (o !== f && o.alive && o.brain && Math.random() < .4 && Math.hypot(o.body.x - b.x, o.body.z - b.z) < 32) o.brain.hear(f); } f.cd = (f.cd > -.03 ? f.cd : 0) + 60 / (fan ? g.fan : g.rpm); if (!RULES.ammo) f.ammo--; const calm = g.settle ? f.hold = Math.min(1, (f.hold || 0) + .05) : 0; const eye = mine ? L.eye : b.h - .18; O.x = b.x; O.y = b.y + eye; O.z = b.z; const yaw = mine ? L.yaw + L.ry : b.yaw, pit = mine ? L.pitch + L.rp : f.pitch;
   const ads = mine ? vm.ads : .5; let sp = lerp(g.hip, g.ads, smooth(ads)) + f.spread * (1 - ads * .7); sp *= 1 - calm * .62; if (fan) sp = g.hip * 2.1; if (mine) sp += (b.g ? 0 : g.hip * .5) * (1 - ads) + b.speed * .0007 * (1 - ads * .75);
   const mx = mine ? cam.position.x + Math.cos(yaw) * .13 * (1 - ads) - Math.sin(yaw) * .55 : b.x - Math.sin(yaw) * .75 + Math.cos(yaw) * .12, my = mine ? cam.position.y - .09 + Math.sin(pit) * .5 : b.y + b.h - .46 + Math.sin(f.pitch) * .6, mz = mine ? cam.position.z - Math.sin(yaw) * .13 * (1 - ads) - Math.cos(yaw) * .55 : b.z - Math.cos(yaw) * .75 - Math.sin(yaw) * .12;
   const hits = new Map(), n = g.pellets || 1, dirs = net.on ? [] : null;
@@ -308,11 +310,13 @@ function sit(p) { // someone takes a seat, or changes what they wear
 }
 const freeSeat = i => { const f = seats[i]; if (!f || f === me) return; f.gone = true; f.alive = false; f.actor.g.visible = f.actor.sh.visible = false; f.actor.dead = 9; seats[i] = null; };
 async function arrive(w) { // walk into a match: right map, right people, then tell the server we are here
-  const n = ++turnN; if (world.id !== w.map) await goMap(w.map); while (moving) await new Promise(r => setTimeout(r, 100)); if (world.id !== w.map) { leave(); if (state !== 'menu') toLobby(); throw new Error('The map would not load. Check your connection.'); } if (!net.on || n !== turnN) return false; seats.length = 0; for (const f of fighters) if (f !== me) { f.gone = true; f.actor.g.visible = f.actor.sh.visible = false; } fresh(w.mode); L.next = 0; w.p.forEach(sit); clock = w.c; if (w.lim) lim = w.lim; life = -1; me.respawn = 1; L.killer = null; L.deadT = 0; send({ t: 'rd' }); return true;
+  const n = ++turnN; if (world.id !== w.map) await goMap(w.map); while (moving) await new Promise(r => setTimeout(r, 100)); if (world.id !== w.map) { leave(); if (state !== 'menu') toLobby(); throw new Error('The map would not load. Check your connection.'); } if (!net.on || n !== turnN) return false; seats.length = 0; for (const f of fighters) if (f !== me) { f.gone = true; f.actor.g.visible = f.actor.sh.visible = false; } fresh(w.mode); bend(w.fx); L.next = 0; w.p.forEach(sit); clock = w.c; if (w.lim) lim = w.lim; life = -1; me.respawn = 1; L.killer = null; L.deadT = 0; send({ t: 'rd' }); return true;
 }
 async function goOnline(req) {
   const w = await join({ ...req, n: save.name, k: myKit() }, NET); stopHands(); if (!await arrive(w)) return; enter('net'); tips(); if (net.priv) hint(`Room ${net.code}. Friends can join with this code. First to ${mode === 'gun' ? 'finish every gun' : lim + ' kills'}.`, 9);
 }
+// an admin of a private room changed the rules of nature
+function bend(f) { if (!f) return; const g = RULES.gun; setFx(f, me); HIT.s = RULES.size; HIT.k = RULES.heads; if (RULES.gun !== g && me.alive && mode === 'ffa' && !L.edit) rearm(); }
 const pick3 = m => ({ x: m.x, y: m.y, z: m.z, head: !!m.h });
 const NET = {
   i: m => { const f = seats[m.p.i], was = f && f !== me ? f.name : ''; sit(m.p); if (!m.p.b && was !== m.p.n) hint(m.p.n + ' joined', 3); }, l: m => { const f = seats[m.i]; if (f && !f.bot) hint(f.name + ' left', 3); freeSeat(m.i); },
@@ -326,6 +330,7 @@ const NET = {
   },
   b: m => shots(m), m: m => { const f = seats[m.i]; if (f) { play('swing', .5, 1, f.body); f.actor.recoil = 1; } },
   g: m => { const f = seats[m.i]; if (!f || !Array.isArray(m.o)) return; const o = { x: m.o[0], y: m.o[1], z: m.o[2] }; D.set(...m.d); if (m.k === 'knife') thrown.knife(o, D, 'steel', 0, f); else if (m.k === 'frag') thrown.frag(o, D, f.body, f); else { const id = GUN_IDS[m.g]; thrown[m.k](o, o, D, { ...GUNS[id], id, by: f }, f.body); play(id, .8, 1, f.body); f.actor.recoil = 1; } },
+  fx: m => { bend(m.f); if (m.say) banner(String(m.say).slice(0, 90)); }, ab: m => stunt(m, { me, L, fx, alive: me.alive && state !== 'over', who: { id: net.id, on: () => net.on, name: i => seats[i]?.name || 'Someone', all: i => seats.filter(f => f && !f.gone && f.alive && (i === undefined || i < 0 || f === seats[i])).map(f => f.body) } }),
   nk: m => { const by = seats[m.i]; if (by) siren(by); },
   o: m => { for (const [i, k, d, t] of m.p) { const f = seats[i]; if (f) { f.kills = k; f.deaths = d; f.tier = t; } } const nuker = m.by >= 0 ? seats[m.by] : null; if (L.edit) endEdit(); if (state !== 'over') { state = 'play'; finish(nuker); } L.next = m.n; L.again = false; },
   w: async w => { if (!await arrive(w).catch(e => toast(e.message))) return; if (L.again || touch.on) enter('net'); else { state = 'play'; hud(0); pause(); text($('#msg'), 'The next match has started.'); } tips(); },
@@ -343,15 +348,15 @@ function follow() {
   sample((i, q) => { const f = seats[i]; if (!f || f === me) return; const c = f.body; c.x = c.px = q.x; c.y = c.py = q.y; c.z = c.pz = q.z; c.vx = q.vx; c.vy = q.vy; c.vz = q.vz; c.yaw = q.yaw; f.pitch = q.pitch; c.crouching = !!(q.fl & 1); c.h = q.fl & 1 ? MOVE.crouch : MOVE.stand; c.sliding = !!(q.fl & 2); c.g = !!(q.fl & 4); f.shield = q.fl & 64 ? .2 : 0; const blade = !!(q.fl & 8), g = q.gun * 2 + blade; if (!(q.fl & 32)) f.danceT = 0; if (f.gi !== g && GUN_IDS[q.gun]) { f.gi = g; f.gun = GUN_IDS[q.gun]; f.actor.weapon(f.gun, f.gun === f.prim || f.bot ? f.camo : f.camo2, f.gun === f.prim ? f.att : {}); f.actor.blade(blade); } });
   if (state === 'over' && L.next > 0) text($('#wait'), L.again ? `Starting in ${Math.ceil(L.next)}` : `Next match in ${Math.ceil(L.next)}`);
 }
-function online(dt) {
-  if (L.nuk) { nukeStep(dt); if (state !== 'play' || L.nuk.boom) return; } for (const f of fighters) { f.cd -= dt; f.spread = damp(f.spread, 0, 8, dt); if (f.danceT > 0) f.danceT -= dt; } me.shield -= dt; if (!me.alive) me.respawn = Math.max(0, me.respawn - dt);
-  thrown.update(dt, solids, THROW); if (touch.on) thumbs(dt); control(dt); acc += dt; let n = 0; while (acc >= 1 / 120 && n++ < 8) { acc -= 1 / 120; stepPlayer(1 / 120); } if (n > 7) acc = 0;
+function online(dt, real) {
+  if (L.nuk) { nukeStep(dt); if (state !== 'play' || L.nuk.boom) return; } for (const f of fighters) { f.cd -= dt; f.spread = damp(f.spread, 0, 8, dt); if (f.danceT > 0) f.danceT -= dt; } me.shield -= real; if (!me.alive) me.respawn = Math.max(0, me.respawn - real);
+  thrown.update(dt, solids, THROW); if (touch.on) thumbs(dt); control(dt); acc += dt; let n = 0; while (acc >= 1 / 120 && n++ < 14) { acc -= 1 / 120; if (fun.ice > 0) { const b = me.body; b.px = b.x; b.py = b.y; b.pz = b.z; } else stepPlayer(1 / 120); } if (n > 13) acc = 0;
   for (const f of fighters) { const b = f.body; if (f !== me && f.alive && me.alive) { const a = me.body, dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz); if (d < .72 && d > 1e-3 && Math.abs(a.y - b.y) < 1.5) { const k = (.72 - d) * 6 / d; a.vx -= dx * k; a.vz -= dz * k; } } if (!f.alive || !b.g || b.sliding || b.speed < 2) continue; f.foot += b.speed * dt; if (f.foot > 2.7) { f.foot = 0; play('step', f === me ? .3 : .85, 1, f === me ? null : b); } }
 }
 /* ---------- frame ---------- */
 let prev = 0, acc = 0, accB = 0, slow = 0, slowN = 0, lastMs = 0, lastScale = 1, capped = false; // capped: fewer pixels did not help, so the limit is elsewhere
-function simulate(dt) {
-  now += dt; played += dt; if (net.on) return online(dt); if (L.nuk) { nukeStep(dt); if (state !== 'play' || L.nuk.boom) return; } else if ((clock -= dt) <= 0) return finish(); G.pathBudget = 1;
+function simulate(dt, real) {
+  now += dt; played += dt; if (net.on) return online(dt, real); if (L.nuk) { nukeStep(dt); if (state !== 'play' || L.nuk.boom) return; } else if ((clock -= dt) <= 0) return finish(); G.pathBudget = 1;
   for (const f of fighters) { f.cd -= dt; f.shield -= dt; f.spread = damp(f.spread, 0, 8, dt); if (f.alive && f.hp < 100 && now - f.last > (f.perk === 'medic' ? 2 : 4.5)) f.hp = Math.min(100, f.hp + (f.perk === 'medic' ? 44 : 22) * dt); if (!f.alive) { f.respawn -= dt; if (f.respawn <= 0) { spawn(f); if (f === me) document.body.classList.add('playing'); } } else if (f !== me && f.rel > 0 && (f.rel -= dt) <= 0) f.ammo = f.G.mag; }
   thrown.update(dt, solids, THROW); if (state !== 'play') return; if (touch.on) thumbs(dt); control(dt); if (state !== 'play') return; acc += dt; let n = 0; while (acc >= 1 / 120 && n++ < 8) { acc -= 1 / 120; stepPlayer(1 / 120); } if (n > 7) acc = 0;
   accB += dt; n = 0; while (accB >= 1 / 60 && n++ < 4) { accB -= 1 / 60; for (const f of fighters) if (f !== me && f.alive) { if (f.danceT > 0) { f.danceT -= 1 / 60; f.body.step(1 / 60, 0, 0, false, false, 5); if (Math.random() < .12) { const c = hue(), p = f.body; fx.put(p.x + rand(-.6, .6), p.y + rand(1, 2.1), p.z + rand(-.6, .6), 0, 1.2, 0, .7, .06, -.4, c[0] * 2, c[1] * 2, c[2] * 2); } } else f.brain.think(1 / 60); pads(f); f.body.ev = 0; if (state !== 'play') return; } if (n > 3) accB = 0; }
@@ -362,7 +367,7 @@ function simulate(dt) {
 const look = new THREE.Vector3();
 function frame(t) {
   requestAnimationFrame(frame); let dt = (t - prev) / 1000; prev = t; if (!(dt > 0) || moving) return; const raw = dt; dt = Math.min(dt, .05);
-  if (net.on) { follow(); if (state === 'over' && L.next > 0) L.next -= dt; } if (state === 'play') simulate(dt); fx.update(state === 'pause' ? 0 : dt, renderer.getPixelRatio() * HH / (2 * Math.tan(cam.fov * Math.PI / 360))); world.update(now + t / 1000, dt);
+  if (net.on) { follow(); if (state === 'over' && L.next > 0) L.next -= dt; } const real = dt; dt *= RULES.time; if (net.on && state === 'play') feel(real, t, L, me.danceT > 0 && me.alive); if (state === 'play') simulate(dt, real); fx.update(state === 'pause' ? 0 : dt, renderer.getPixelRatio() * HH / (2 * Math.tan(cam.fov * Math.PI / 360))); world.update(now + t / 1000, dt);
   const b = me.body, alpha = acc * 120, al = accB * 60, lobby = state === 'menu', over = state === 'over', menu = lobby || over, cine = L.nuk?.boom, onBench = lobby && ui.show() !== 'me';
   if (lobby) lobbyCam(dt); else if (cine) { const q = L.nuk.t - BOOM; L.shake = damp(L.shake, 0, .9, dt); if (over) { L.nuk.t += dt; nukeFx.m.material.uniforms.t.value = q + dt; } const N = world.map.nuke; cam.position.set(N[0] + Math.sin(t * .05) * L.shake * .5, N[1] + Math.sin(t * .063) * L.shake * .5, N[2]); cam.lookAt(0, 19 + q * .4, 0); }
   else if (over) { const a = t * .00004 + 2.2; const [r, h] = world.map.over; cam.position.set(Math.sin(a) * r, h + Math.sin(a * 2) * 1.5, Math.cos(a) * r); cam.lookAt(0, 2, 0); if (cam.fov !== 62) { cam.fov = 62; cam.updateProjectionMatrix(); } }
@@ -370,9 +375,9 @@ function frame(t) {
     // recoil spring sits on top of the mouse, so aim itself is never smoothed
     L.rpv = (L.rpv || 0); L.ryv = (L.ryv || 0); for (let i = 0; i < 2; i++) { const h = dt / 2; L.rpv += (-L.rp * 190 - L.rpv * 19) * h; L.rp += L.rpv * h; L.ryv += (-L.ry * 190 - L.ryv * 19) * h; L.ry += L.ryv * h; }
     const eye = b.crouching ? (b.sliding ? .86 : 1.02) : 1.62; L.eye = damp(L.eye, eye, 15, dt); const st = I.r - I.l; L.roll = damp(L.roll, b.sliding ? .045 : -st * .012, 9, dt); L.shake = damp(L.shake, 0, 6, dt);
-    if (me.alive) { cam.position.set(lerp(b.px, b.x, alpha), lerp(b.py, b.y, alpha) + L.eye - vm.land * .09, lerp(b.pz, b.z, alpha)); const q = L.shake * .02; cam.rotation.set(clamp(L.pitch + L.rp + Math.sin(t * .071) * q, -1.56, 1.56), L.yaw + L.ry + Math.sin(t * .053) * q, L.roll + Math.sin(t * .061) * q); }
+    if (me.alive) { cam.position.set(lerp(b.px, b.x, alpha), lerp(b.py, b.y, alpha) + L.eye - vm.land * .09, lerp(b.pz, b.z, alpha)); const q = L.shake * .02; cam.rotation.set(clamp(L.pitch + L.rp + Math.sin(t * .071) * q, -1.56, 1.56), L.yaw + L.ry + Math.sin(t * .053) * q, L.roll + (net.on ? fun.roll : 0) + Math.sin(t * .061) * q); }
     else { L.deadT += dt; const k = L.killer?.body; if (k && L.killer !== me) { look.set(k.x, k.y + 1.3, k.z); const y = Math.atan2(-(look.x - cam.position.x), -(look.z - cam.position.z)), p = Math.atan2(look.y - cam.position.y, Math.hypot(look.x - cam.position.x, look.z - cam.position.z)); cam.rotation.y += wrapPi(y - cam.rotation.y) * (1 - Math.exp(-5 * dt)); cam.rotation.x = damp(cam.rotation.x, p, 5, dt); } cam.rotation.z = damp(cam.rotation.z, .22, 3, dt); cam.position.y = Math.max(b.y + .45, cam.position.y - dt * 2.2); text($('#dead p'), `Back in ${Math.max(0, me.respawn).toFixed(1)}`); }
-    const g = me.G, base = vfov(), want = L.slot !== 2 ? lerp(base, base * g.fov, smooth(vm.ads)) : base, sp = me.alive ? clamp((b.speed - 9) / 7, 0, 1) * 7 * (1 - vm.ads) : 0; L.fov = damp(L.fov, sp, 7, dt); const f = want + L.fov; if (Math.abs(cam.fov - f) > .01) { cam.fov = f; cam.updateProjectionMatrix(); }
+    const g = me.G, base = vfov(), want = L.slot !== 2 ? lerp(base, base * g.fov, smooth(vm.ads)) : base, sp = me.alive ? clamp((b.speed - 9) / 7, 0, 1) * 7 * (1 - vm.ads) : 0; L.fov = damp(L.fov, sp, 7, dt); const f = net.on && Math.abs(fun.fov) > .05 ? clamp(want + L.fov + fun.fov, 14, 135) : want + L.fov; if (Math.abs(cam.fov - f) > .01) { cam.fov = f; cam.updateProjectionMatrix(); }
   }
   ear.x = cam.position.x; ear.y = cam.position.y; ear.z = cam.position.z; ear.yaw = menu ? 0 : L.yaw;
   if (state !== 'pause' && !lobby) for (const f of fighters) if (f !== me && !f.gone) f.actor.update(dt, { body: f.body, pitch: f.pitch, alpha: al, floor: f.floor, dance: f.danceT > 0 }, solids);
@@ -414,7 +419,7 @@ let worn = ''; function dressMe() {
   const O = fitOut(save.op, save.out, save.wear), fine = hasShape(1, save.op), key = JSON.stringify([save.op, save.out, save.glove, save.wear, fine]);
   if (worn !== key) { worn = key; mine.q = fine ? 1 : 1.6; mine.dress(O); vm.setSkin({ c: O.c, a: O.a }, GLOVES[save.glove], O.wear.c || O.pat || 'none'); if (!fine) growShape(1, save.op, breathe).then(() => { if (state === 'menu') dressMe(); }); } // a lighter body stands in while the detailed one is made
   mine.weapon(save.gun, save.camo[save.gun], kit().att); vm.setKnife(save.knife, save.fin, save.grip); }
-function toLobby() { if (net.on) leave(); if (world.id !== save.map) queueMicrotask(() => goMap(save.map)); L.edit = false; ui.live = false; state = 'menu'; document.body.className = 'menu'; nukeFx.stop(); thrown.clear(); dot.visible = false; L.nuk = null; L.nukeReady = false; post.fin.uniforms.exp1.value = 1; show($('#flash'), 0); setMine(true); mine.revive(); for (const f of fighters) if (f.actor) f.actor.g.visible = f.actor.sh.visible = false; stillFor = ''; dressMe(); tab('home'); }
+function toLobby() { setFx(null, me); HIT.s = HIT.k = 1; if (net.on) leave(); if (world.id !== save.map) queueMicrotask(() => goMap(save.map)); L.edit = false; ui.live = false; state = 'menu'; document.body.className = 'menu'; nukeFx.stop(); thrown.clear(); dot.visible = false; L.nuk = null; L.nukeReady = false; post.fin.uniforms.exp1.value = 1; show($('#flash'), 0); setMine(true); mine.revive(); for (const f of fighters) if (f.actor) f.actor.g.visible = f.actor.sh.visible = false; stillFor = ''; dressMe(); tab('home'); }
 const shift = c => { const r = $('#stage').getBoundingClientRect(); c.setViewOffset(W, HH, W / 2 - (r.left + r.width / 2), HH / 2 - (r.top + r.height / 2), W, HH); return r; };
 function lobbyCam(dt) {
   const d = ui.tab === 'class' ? (ui.slot === 'op' && ui.step.op === 'wear' && ui.piece === 'h' ? 2.1 : 2.95) : 3.35, sx = -Math.sin(spot.yaw), cz = -Math.cos(spot.yaw); cam.position.set(spot.x, spot.y, spot.z); cam.rotation.set(-.03, spot.yaw, 0); const sr = shift(cam); cam.fov = 2 * Math.atan(Math.tan(22 * Math.PI / 180) * Math.max(1, .86 * HH / Math.max(120, sr.height))) * 180 / Math.PI; cam.updateProjectionMatrix(); if (!bench.drag) turn = damp(turn, wrapPi(turn), 1, dt);

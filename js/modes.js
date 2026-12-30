@@ -1,4 +1,5 @@
 // The rules of each mode, and nothing else, so the game and the multiplayer server always agree.
+import { FX } from './abuse.js';
 export const LADDER = ['ar', 'smg', 'burst', 'bread', 'lmg', 'shotgun', 'lever', 'fish', 'sniper', 'pistol', 'beam', 'disco', 'bow', 'rev', 'duck', 'knife'];
 // set: everyone gets the same weapons, so classes only decide your knife and how you look
 export const MODES = {
@@ -8,7 +9,7 @@ export const MODES = {
 };
 export const isMode = m => typeof m === 'string' && Object.hasOwn(MODES, m);
 // what a player holds in a set mode. blade: knife only
-export const given = (mode, f) => mode === 'gun' ? LADDER[f.tier] === 'knife' ? { gun: 'pistol', blade: true } : { gun: LADDER[f.tier], blade: false } : mode === 'one' ? { gun: 'rev', blade: false } : null;
+export const given = (mode, f) => mode === 'gun' ? LADDER[f.tier] === 'knife' ? { gun: 'pistol', blade: true } : { gun: LADDER[f.tier], blade: false } : mode === 'one' ? { gun: 'rev', blade: false } : FX.gun ? { gun: FX.gun, blade: false } : null;
 export const score = (mode, f) => mode === 'gun' ? f.tier : f.kills;
 export const rank = (mode, l) => [...l].sort((a, b) => score(mode, b) - score(mode, a) || b.kills - a.kills || a.deaths - b.deaths);
 // after a kill is counted. h.knife: it was a blade. Says who changed weapon and whether that wins it

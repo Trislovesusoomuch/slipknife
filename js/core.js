@@ -133,7 +133,7 @@ export class Body {
   get speed() { return Math.hypot(this.vx, this.vz); }
   // ev bits: 1 jumped, 2 landed, 4 slide started
   step(dt, f, s, jump, crouch, max) {
-    const M = MOVE; this.px = this.x; this.py = this.y; this.pz = this.z;
+    const M = this.m || MOVE; if (this.m) { max *= M.rush; if (this.y > M.sky && this.vy > 0) this.vy *= .9; } this.px = this.x; this.py = this.y; this.pz = this.z;
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     let wx = -sy * f + cy * s, wz = -cy * f - sy * s; const wl = Math.hypot(wx, wz); if (wl > 1e-4) { wx /= wl; wz /= wl; }
     this.slideCd -= dt; let sp = this.speed;
@@ -187,6 +187,7 @@ export class Body {
     if (was && !this.g && !jumped && this.w.ray(this.x, this.y + .5, this.z, 0, -1, 0, .85, this.w.near(this.x, this.z)) && H.y > .68) {
       this.y = this.y + .5 - H.t + M.r * (1 / H.y - 1); this.g = true; this.nx = H.x; this.ny = H.y; this.nz = H.z;
     }
+    if (M.bounce && this.g && !was && fall < -3) { this.vy = Math.min(16, -fall * M.bounce); this.g = false; jumped = true; this.ev |= 1; }
     if (this.g) { this.coyote = .09; if (!was && fall < -2.5) { this.ev |= 2; this.landV = -fall; } } else if (!jumped) this.coyote -= dt;
   }
   // rotate horizontal velocity towards the wish direction without losing speed

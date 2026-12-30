@@ -123,10 +123,11 @@ export function initAudio(vol) {
   if (S.amb) { amb = ctx.createGain(); amb.gain.value = 0; const s = ctx.createBufferSource(); s.buffer = S.amb[0]; s.loop = true; s.connect(amb).connect(master); s.start(); amb.gain.linearRampToValueAtTime(.16, ctx.currentTime + 3); }
 }
 export const setVolume = v => { if (master) master.gain.value = v; };
+export const pace = { v: 1 }; // sounds stretch with the clock
 const last = {}; export function play(name, vol = 1, rate = 1, at) {
   const T = S[name]; if (!ctx || !T) return; let pan = 0, cut = 0, send = SEND[name];
   if (at) { const dx = at.x - ear.x, dy = at.y - ear.y, dz = at.z - ear.z, d = Math.hypot(dx, dy, dz); vol *= 1 / (1 + (d / 9) ** 1.6); if (vol < .012) return; pan = clamp((dx * Math.cos(ear.yaw) - dz * Math.sin(ear.yaw)) / (d + 1.5), -1, 1) * .85; cut = 19000 / (1 + (d / 13) ** 1.6); send = Math.min(1.4, send * (1 + d / 10) + .06); }
   let i = Math.random() * T.length | 0; if (T.length > 1 && i === last[name]) i = (i + 1) % T.length; last[name] = i; // never the same take twice running
-  const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = T[i]; s.playbackRate.value = rate * rr(.975, 1.025); g.gain.value = vol * rr(.93, 1.04); s.connect(g); let o = g; if (cut && cut < 15000) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cut; f.Q.value = .4; o.connect(f); o = f; } if (pan) { const p = ctx.createStereoPanner(); p.pan.value = pan; o.connect(p); o = p; } o.connect(master); if (send > .01) { const w = ctx.createGain(); w.gain.value = send; o.connect(w).connect(wet); } s.start();
+  const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = T[i]; s.playbackRate.value = rate * pace.v * rr(.975, 1.025); g.gain.value = vol * rr(.93, 1.04); s.connect(g); let o = g; if (cut && cut < 15000) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cut; f.Q.value = .4; o.connect(f); o = f; } if (pan) { const p = ctx.createStereoPanner(); p.pan.value = pan; o.connect(p); o = p; } o.connect(master); if (send > .01) { const w = ctx.createGain(); w.gain.value = send; o.connect(w).connect(wet); } s.start();
 }
 export const _S = S;

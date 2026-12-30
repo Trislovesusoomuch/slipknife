@@ -1,4 +1,5 @@
 // Enemy bodies: one skinned mesh each, posed procedurally, holding a real weapon model.
+import { FX } from './abuse.js';
 import * as THREE from 'three';
 import { clamp, damp, lerp, smooth, H } from './core.js';
 import { partsMaterial, toThree } from './geo.js';
@@ -64,9 +65,9 @@ export class Actor {
       const k = Math.min(1, t * 2.6), e = k * k * (3 - 2 * k), slow = Math.exp(-t * 3.2); this.vy -= 15 * dt; g.position.x += this.dx * this.pw * slow * dt * 2; g.position.z += this.dz * this.pw * slow * dt * 2; const fl = o.floor; g.position.y = Math.max(fl, g.position.y + this.vy * dt); if (g.position.y <= fl) this.vy = 0;
       const lx = this.dx * Math.cos(-g.rotation.y) + this.dz * Math.sin(-g.rotation.y), lz = -this.dx * Math.sin(-g.rotation.y) + this.dz * Math.cos(-g.rotation.y); this.tilt.rotation.set(lz * e * 1.5, 0, -lx * e * 1.5); this.tilt.position.y = e * .14;
       for (const [i, x, y, z] of FALL) B[i].quaternion.slerp(q.setFromEuler(E.set(x, y, z)), 1 - Math.exp(-6 * dt)); this.gun.position.y = damp(this.gun.position.y, .9, 5, dt); this.gun.quaternion.slerp(q.copy(this.tilt.quaternion).invert().multiply(RHQ90), 1 - Math.exp(-7 * dt));
-      const s = 1 - smooth((t - 2) / .55); g.scale.setScalar(Math.max(.001, s)); this.sh.position.set(g.position.x, fl + .03, g.position.z); this.sh.scale.setScalar(1.3 * Math.max(.001, s)); return;
+      const s = (1 - smooth((t - 2) / .55)) * FX.size; g.scale.setScalar(Math.max(.001, s)); this.sh.position.set(g.position.x, fl + .03, g.position.z); this.sh.scale.setScalar(1.3 * Math.max(.001, s)); return;
     }
-    const x = lerp(p.px, p.x, o.alpha), y = lerp(p.py, p.y, o.alpha), z = lerp(p.pz, p.z, o.alpha); g.position.set(x, y, z); g.rotation.y = p.yaw;
+    const x = lerp(p.px, p.x, o.alpha), y = lerp(p.py, p.y, o.alpha), z = lerp(p.pz, p.z, o.alpha); g.position.set(x, y, z); g.rotation.y = p.yaw; g.scale.setScalar(FX.size); B[2].scale.setScalar(FX.heads);
     const sy = Math.sin(p.yaw), cy = Math.cos(p.yaw), f = -(p.vx * sy + p.vz * cy), s = p.vx * cy - p.vz * sy, sp = Math.hypot(f, s);
     this.crouch = damp(this.crouch, p.crouching ? 1 : 0, 14, dt); this.sl = damp(this.sl, p.sliding ? 1 : 0, 12, dt); this.air = damp(this.air, p.g ? 0 : 1, 12, dt); this.lx = damp(this.lx, s, 9, dt); this.lz = damp(this.lz, f, 9, dt); this.dance = damp(this.dance, o.dance ? 1 : 0, 9, dt); this.recoil = damp(this.recoil, 0, 16, dt); this.flinch = damp(this.flinch, 0, 10, dt);
     this.pose(dt, o, sp);

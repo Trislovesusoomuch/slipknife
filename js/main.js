@@ -203,23 +203,46 @@ function stepPlayer(dt) {
 function pads(f) { const b = f.body; for (const p of world.pads) if (Math.hypot(b.x - p.x, b.z - p.z) < p.r && b.y < p.y + .35 && b.vy < 3) { b.vy = p.v; b.g = false; b.coyote = 0; b.sliding = false; b.y += .02; play('pad', .7, 1, f === me ? null : b); } }
 
 /* ---------- thumbs: what the touch buttons do, and the help that makes them fair ---------- */
-const AS = { f: null, dy: 0, dp: 0, k: 0, t: 0 }, held0 = { jump: 0, crouch: 0 };
-touch.look = (dx, dy) => { if (state !== 'play') return; const z = vm.ads > .3 && L.slot !== 2 ? lerp(1, me.G.fov, vm.ads) : 1, q = Math.hypot(dx, dy), k = .0062 * save.tc.sens * z * (1 + Math.min(.7, q / 40)) * (AS.k > .3 ? .55 : 1); I.mdx += dx * 1.6; I.mdy += dy * 1.6; if (!me.alive) return; L.yaw = wrapPi(L.yaw - dx * k); L.pitch = clamp(L.pitch - dy * k * .85, -1.54, 1.54); };
+const AS = { f: null, k: 0, t: 0, was: false, snap: 0, free: 0, vy: 0, vp: 0, ey: 0, ep: 0, auto: false, hold: 0, tap: 0 }, held0 = { jump: 0, crouch: 0 };
+// the best person to help you aim at. wide: you just raised your sights, so look a little further out
+function seek(b, wide) {
+  const was = AS.f, ads = I.ads && L.slot !== 2; let bs = 1, near = 1; AS.f = null; O.x = b.x; O.y = b.y + L.eye; O.z = b.z;
+  for (const f of fighters) {
+    if (f === me || !f.alive || f.gone || f.shield > 0) continue; const c = f.body, d = Math.hypot(c.x - b.x, c.z - b.z); if (d > 80 || d < .5) continue;
+    const a = Math.abs(wrapPi(Math.atan2(-(c.x - b.x), -(c.z - b.z)) - L.yaw - L.ry)), p = Math.abs(Math.atan2(c.y + c.h * .7 - O.y, d) - L.pitch - L.rp), s = Math.hypot(a, p * .7) / (wide ? clamp(4 / d, .12, .42) : clamp((ads ? 2.8 : 2.3) / d, .075, .34)), w = f === was ? s * .7 : s; // stays with whoever it has
+    if (w >= bs) continue; HP.x = c.x; HP.y = c.y + c.h * .7; HP.z = c.z; if (solids.sees(O, HP)) { bs = w; near = s; AS.f = f; }
+  } if (AS.f !== was) AS.vy = AS.vp = 0; AS.k = AS.f ? clamp(1 - near, 0, 1) : 0;
+}
+// keeps pace with someone crossing your view, and draws the sights onto them. Pulling away hard always wins
+function helpAim(b, dt) {
+  const c = AS.f.body, rx = c.x - b.x, rz = c.z - b.z, d = Math.hypot(rx, rz) || 1, vx = c.vx - b.vx, vz = c.vz - b.vz, snap = AS.snap > 0, ads = vm.ads > .5, own = now < AS.free ? .15 : 1, in_ = snap ? 1 : Math.min(1, .25 + AS.k * 2);
+  const ey = AS.ey = wrapPi(Math.atan2(-rx, -rz) - L.yaw - L.ry), ep = AS.ep = Math.atan2(c.y + c.h * .72 - b.y - L.eye, d) - L.pitch - L.rp, off = (e, w) => snap ? e : Math.sign(e) * Math.max(0, Math.abs(e) - w);
+  AS.vy = damp(AS.vy, clamp((rz * vx - rx * vz) / (d * d), -5, 5), 16, dt); AS.vp = damp(AS.vp, clamp((c.vy - b.vy) / d, -2, 2), 12, dt);
+  const pull = (e, g, m) => clamp(e * (1 - Math.exp(-g * dt)), -m * dt, m * dt), g = snap ? 20 : ads ? 7 : 4, m = snap ? 7 : ads ? 2.4 : 1.4;
+  L.yaw = wrapPi(L.yaw + (AS.vy * dt * (ads ? .82 : .6) + pull(off(ey, .2 / d), g, m)) * in_ * own); L.pitch = clamp(L.pitch + (AS.vp * dt * .55 + pull(off(ep, .2 / d), g * .8, m * .6)) * in_ * own, -1.54, 1.54);
+}
+touch.look = (dx, dy) => {
+  if (state !== 'play') return; const aim = L.slot === 2 ? 0 : vm.ads, z = lerp(1, me.G.fov * save.tc.asens, aim), q = Math.hypot(dx, dy), away = AS.f && Math.abs(dx) > 3 && -dx * AS.ey < 0 && Math.abs(AS.ey) > .02; if (away) AS.free = now + .12; const k = .0062 * save.tc.sens * z * (1 + Math.min(.7, q / 40)) * (save.tc.assist && AS.k > .3 && !away ? .6 : 1); I.mdx += dx * 1.6; I.mdy += dy * 1.6; if (!me.alive) return; L.yaw = wrapPi(L.yaw - dx * k); L.pitch = clamp(L.pitch - dy * k * .85, -1.54, 1.54); };
 touch.act = (id, on) => {
   if (state !== 'play' || L.nuk?.boom) return; const n = now;
   if (id === 'jump' || id === 'slide') { const k = id === 'jump' ? 'jump' : 'crouch'; if (on) { I[k] = 1; held0[k] = 9e9; } else held0[k] = Math.max(n + .02, (L['t' + k] || 0) + (id === 'jump' ? .07 : .55)); if (on) L['t' + k] = n; return; } // a quick tap still counts, and a tapped slide runs its length
-  if (id === 'fire' || id === 'fire2') { if (on) I.fire = I.tap = true; return; } if (id === 'inspect') return on ? doInspect() : vm.release(); if (id === 'board') { if (on) { L.showT = 0; document.body.classList.add('tab'); } else document.body.classList.remove('tab'); return; }
-  if (!on) return; if (id === 'ads') { if (L.slot === 2) I.adsTap = true; else I.ads = !I.ads; } else if (id === 'reload') { if (L.slot !== 2) reload(me); } else if (id === 'knife') toSlot(L.slot === 2 ? L.lastGun : 2); else if (id === 'swap') toSlot(L.slot === 1 ? 0 : 1); else if (id === 'throw') toss(); else if (id === 'pause') pause();
+  if (id === 'fire' || id === 'fire2') { if (on) { I.fire = I.tap = true; AS.tap = now + .7; } return; } if (id === 'inspect') return on ? doInspect() : vm.release(); if (id === 'board') { if (on) { L.showT = 0; document.body.classList.add('tab'); } else document.body.classList.remove('tab'); return; }
+  if (!on) return; if (id === 'ads') { if (L.slot === 2) I.adsTap = true; else if (AS.auto) AS.auto = false; else I.ads = !I.ads; } else if (id === 'reload') { if (L.slot !== 2) reload(me); } else if (id === 'knife') toSlot(L.slot === 2 ? L.lastGun : 2); else if (id === 'swap') toSlot(L.slot === 1 ? 0 : 1); else if (id === 'throw') toss(); else if (id === 'pause') pause();
 };
 touch.moved = () => { document.body.classList.toggle('thumbs', touch.on); if (touch.on) { free = true; if (locked) document.exitPointerLock?.(); } else { free = false; clearKeys(); } };
 function thumbs(dt) {
-  for (const k in held0) if (I[k] && now >= held0[k]) I[k] = 0; I.fire = touch.firing; const b = me.body, T = save.tc; if (!me.alive || L.nuk?.boom) { AS.f = null; AS.k = 0; I.ads = false; return; } const knife = L.slot === 2, g = me.G;
-  // who are you nearly aiming at?
-  if ((AS.t -= dt) <= 0) { AS.t = .06; let bs = 1; AS.f = null; O.x = b.x; O.y = b.y + L.eye; O.z = b.z; for (const f of fighters) { if (f === me || !f.alive || f.shield > 0) continue; const c = f.body, d = Math.hypot(c.x - b.x, c.z - b.z); if (d > 70 || d < .5) continue; const a = Math.abs(wrapPi(Math.atan2(-(c.x - b.x), -(c.z - b.z)) - L.yaw)), p = Math.abs(Math.atan2(c.y + c.h * .66 - O.y, d) - L.pitch), cone = clamp(1.5 / d, .05, .2), s = Math.hypot(a, p * .8) / cone; if (s >= bs) continue; HP.x = c.x; HP.y = c.y + c.h * .7; HP.z = c.z; if (solids.sees(O, HP)) { bs = s; AS.f = f; } } AS.k = AS.f ? 1 - bs : 0; }
-  if (T.assist && AS.f?.alive && !knife && (touch.looking || touch.firing || I.f || I.b || I.l || I.r)) { const c = AS.f.body, d = Math.hypot(c.x - b.x, c.z - b.z), y = wrapPi(Math.atan2(-(c.x - b.x), -(c.z - b.z)) - L.yaw), p = Math.atan2(c.y + c.h * .7 - b.y - L.eye, d) - L.pitch, s = touch.looking ? .6 : 1; L.yaw = wrapPi(L.yaw + clamp(y * 5 * s, -1, 1) * dt); L.pitch = clamp(L.pitch + clamp(p * 3.5 * s, -.55, .55) * dt, -1.54, 1.54); }
+  for (const k in held0) if (I[k] && now >= held0[k]) I[k] = 0; I.fire = touch.firing; const b = me.body, T = save.tc; if (!me.alive || L.nuk?.boom) { AS.f = null; AS.k = AS.tap = 0; AS.auto = AS.was = I.ads = false; return; } const knife = L.slot === 2, g = me.G;
+  if ((AS.t -= dt) <= 0) { AS.t = .05; seek(b, false); } if (I.ads && !AS.was) { seek(b, true); AS.snap = AS.f ? .16 : 0; } AS.was = I.ads; AS.snap -= dt;
+  if (T.assist && AS.f?.alive && !knife && (touch.looking || touch.firing || AS.snap > 0 || I.f || I.b || I.l || I.r)) helpAim(b, dt);
   let on = false; if (T.auto) {
-    const y = L.yaw + L.ry, p = L.pitch + L.rp; D.set(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)); const t = trace(me, b.x, b.y + L.eye, b.z, D.x, D.y, D.z, 120), f = hitF.f; on = !!f && f.shield <= 0 && (knife ? t < 2.8 : t < Math.min(95, g.far * 1.7) && (!g.scope || vm.ads > .9)); if (!on && !knife && AS.f && AS.k > .55 && (g.pellets || g.shot === 'duck' || g.shot === 'bolt')) on = Math.hypot(AS.f.body.x - b.x, AS.f.body.z - b.z) < Math.min(40, g.far * 1.3);
+    const y = L.yaw + L.ry, p = L.pitch + L.rp; D.set(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)); const t = trace(me, b.x, b.y + L.eye, b.z, D.x, D.y, D.z, 120), f = hitF.f; on = !!f && f.shield <= 0 && (knife ? t < 2.8 : t < Math.min(95, g.far * 1.7) && (!g.scope || T.ads || vm.ads > .9)); if (!on && !knife && AS.f && AS.k > .55 && (g.pellets || g.shot === 'duck' || g.shot === 'bolt')) on = Math.hypot(AS.f.body.x - b.x, AS.f.body.z - b.z) < Math.min(40, g.far * 1.3);
     L.af = on ? (L.af || 0) + dt : Math.max(0, (L.af || 0) - dt * 3); if (L.af > .15) L.af = .15; if (L.af > .06) { I.fire = true; if (me.cd <= 0 && L.eqT <= 0) I.tap = true; }
+  }
+  // shooting raises your sights by itself, and the first shot waits for them. A quick tap still counts
+  if (!I.ads) AS.auto = false; if (!T.ads || knife) { if (AS.auto) AS.auto = I.ads = false; AS.tap = 0; }
+  else {
+    const queued = AS.tap > now && me.ammo > 0; if (I.fire || queued) { AS.hold = .35; if (!I.ads) I.ads = AS.auto = true; } else if (AS.auto && (AS.hold -= dt) <= 0) AS.auto = I.ads = false;
+    if (I.fire || queued) { if (vm.ads > (g.scope ? .9 : .5) || g.pellets || (!g.scope && me.rel > 0 && me.ammo > 0)) { if (queued) { I.fire = I.tap = true; if (me.cd <= 0 && L.eqT <= 0) AS.tap = 0; } } else I.fire = I.tap = false; }
   }
   label('knife', knife ? 'Gun' : 'Knife'); label('ads', knife ? 'Stab' : 'Aim'); label('swap', L.slot === 1 ? 'Primary' : 'Sidearm'); flag('ads', 'lit', I.ads); flag('swap', 'off', !K.side); flag('throw', 'off', !me.thr); flag('knife', 'off', !!me.blade); flag('reload', 'off', mode === 'one'); flag('throw', 'wait', L.thr > 0); flag('reload', 'want', !knife && me.rel <= 0 && me.ammo <= g.mag * .25 && g.mag > 2);
 }
@@ -423,8 +446,8 @@ function stopHands() { if (!bench?.live) return; bench.live = false; vm.stop(0);
 ui.go = () => enter(true); ui.travel = goMap; ui.changed = what => { initAudio(save.vol); stopHands(); if (what === 'flick') return flick(); if (['class', 'outfit', 'glove', 'gun', 'camo', 'knife', 'part', 'tab'].includes(what)) { dressMe(); dressBench(); } if (what === 'knife' && ui.show() === 'knife') flick(); if (what === 'gun' || what === 'tab') bench.ry = 0; };
 const OPT = [['sens', 'Mouse sensitivity', .2, 8, .05], ['fov', 'Field of view', 80, 120, 1], ['vol', 'Volume', 0, 1, .05], ['skill', 'Bot difficulty', { easy: 'Easy', normal: 'Normal', hard: 'Hard' }], [QK, 'Graphics', { fast: 'Fast', normal: 'Normal', ultra: 'Ultra' }], ['cross', 'Crosshair colour', { '#ffffff': 'White', '#39ff6a': 'Green', '#ff3df0': 'Magenta', '#ffe600': 'Yellow', '#00e5ff': 'Cyan' }], ['toggleAds', 'Toggle aim instead of hold']];
 const optHtml = (L, id) => L.map(([k, n, a, b, s]) => `<label>${n}` + (typeof a === 'object' ? `<select data-o="${k}">${Object.entries(a).map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>` : a === undefined ? `<input type="checkbox" data-o="${k}">` : `<input type="range" data-o="${k}" min="${a}" max="${b}" step="${s}"><output></output>`) + '</label>').join('');
-const GFX = { fast: 'Fast', normal: 'Normal', ultra: 'Ultra' }, HELP = [['tc.auto', 'Auto fire when you aim at someone'], ['tc.assist', 'Aim assist'], ['tc.buzz', 'Vibrate on hits and kills']];
-$('#opts').innerHTML = optHtml(OPT); $('#popts').innerHTML = optHtml([['sens', 'Sensitivity', .2, 8, .05], ['tc.sens', 'Look speed', .2, 3, .05], ['fov', 'View', 80, 120, 1], ['vol', 'Volume', 0, 1, .05], [QK, 'Graphics', GFX], ['tc.auto', 'Auto fire']]); $('#topt').innerHTML = optHtml([['tc.sens', 'Look speed', .2, 3, .05], ...HELP, ['tc.left', 'Left handed'], ['tc.op', 'Button visibility', .2, 1, .05]]); $('#helps').innerHTML = optHtml(HELP);
+const GFX = { fast: 'Fast', normal: 'Normal', ultra: 'Ultra' }, HELP = [['tc.ads', 'Aim down sights when you shoot'], ['tc.auto', 'Auto fire when you aim at someone'], ['tc.assist', 'Aim assist'], ['tc.buzz', 'Vibrate on hits and kills']];
+$('#opts').innerHTML = optHtml(OPT); $('#popts').innerHTML = optHtml([['sens', 'Sensitivity', .2, 8, .05], ['tc.sens', 'Look speed', .2, 3, .05], ['tc.asens', 'Aiming speed', .2, 3, .05], ['fov', 'View', 80, 120, 1], ['vol', 'Volume', 0, 1, .05], [QK, 'Graphics', GFX], ['tc.ads', 'Aim when you shoot'], ['tc.auto', 'Auto fire']]); $('#topt').innerHTML = optHtml([['tc.sens', 'Look speed', .2, 3, .05], ['tc.asens', 'Look speed while aiming', .2, 3, .05], ...HELP, ['tc.left', 'Left handed'], ['tc.op', 'Button visibility', .2, 1, .05]]); $('#helps').innerHTML = optHtml(HELP);
 $('#clipo').innerHTML = optHtml([['clip.on', 'Smooth aim (V in a match)'], ['clip.when', 'Works', { hold: 'While you shoot or aim', always: 'All the time' }], ['clip.smooth', 'Smoothness', 1, 10, .5], ['clip.range', 'How far it reaches', 5, 180, 5], ['clip.at', 'Aims for', { head: 'Head', chest: 'Chest' }], ['clip.fire', 'Shoot by itself when on target']]);
 if (/[?&]clips\b/.test(location.search)) { save.clip.own = true; store(); }
 const geto = k => { const [a, b] = k.split('.'); return b ? save[a][b] : save[a]; }, seto = (k, v) => { const [a, b] = k.split('.'); if (b) save[a][b] = v; else save[a] = v; };

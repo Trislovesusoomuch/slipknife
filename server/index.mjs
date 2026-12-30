@@ -17,11 +17,11 @@ const server = http.createServer((q, s) => {
 });
 /* ---------- matches ---------- */
 const rooms = new Map(), ips = new Map(), LET = 'ABCDEFGHJKLMNPQRSTUVWXYZ', code = () => { let c; do c = Array.from({ length: 5 }, () => LET[randomInt(LET.length)]).join(''); while (rooms.has(c)); return c; };
-const open = o => { if (rooms.size >= MAX_ROOMS) return null; const r = new Room({ ...o, code: code(), onEmpty: q => rooms.delete(q.code) }); rooms.set(r.code, r); return r; };
+const open = o => { if (rooms.size >= MAX_ROOMS) { const q = [...rooms.values()].find(q => q.hold); if (!q) return null; q.close(); } const r = new Room({ ...o, code: code(), onEmpty: q => rooms.delete(q.code) }); rooms.set(r.code, r); return r; };
 function enter(ws, m) {
   const kit = cleanKit(m.k), name = cleanName(m.n); let r = null, why = 'Every match is full right now. Try again in a minute.';
   if (m.go === 'code') { r = rooms.get(String(m.code || '').toUpperCase().slice(0, 5)); why = 'No room with that code. Check it with your friend.'; if (r && r.humans.length >= SEATS) { r = null; why = 'That room is full.'; } }
-  else if (m.go === 'make') r = open({ priv: true, map: m.map, mode: isMode(m.mode) ? m.mode : 'ffa', bots: m.bots !== false, skill: m.skill });
+  else if (m.go === 'make') r = open({ priv: true, map: m.map, mode: isMode(m.mode) ? m.mode : 'ffa', bots: m.bots !== false, skill: m.skill, len: m.len });
   else if (m.go === 'quick') { const md = isMode(m.mode) ? m.mode : 'ffa'; r = [...rooms.values()].filter(q => !q.priv && q.mode === md && q.humans.length < SEATS).sort((a, b) => b.humans.length - a.humans.length)[0] || open({ mode: md, map: MAP_IDS.includes(m.map) ? m.map : null }); }
   const f = r?.join(ws, name, kit); if (!f) { ws.send(JSON.stringify({ t: 'no', why })); return null; } return [r, f];
 }

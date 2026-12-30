@@ -33,7 +33,7 @@ function daily(ch) { const day = today(); ch = obj(ch); if (ch.day === day && Ar
 const flag = (v, d) => typeof v === 'boolean' ? v : d;
 function touchPrefs(t) { const lay = {}; for (const k of ['phone', 'tablet']) { lay[k] = {}; for (const [id, q] of Object.entries(obj(obj(t.lay)[k]))) if (/^[a-z0-9]{2,8}$/.test(id) && Array.isArray(q) && q.length === 4 && q.every(Number.isFinite)) lay[k][id] = [clamp(q[0], -1, 1), clamp(q[1], -1, 1), clamp(q[2], .6, 2), q[3] ? 1 : 0]; } return { asked: flag(t.asked, false), auto: flag(t.auto, false), assist: flag(t.assist, true), buzz: flag(t.buzz, true), left: flag(t.left, false), sens: clamp(num(t.sens, 1), .2, 3), op: clamp(num(t.op, .75), .2, 1), lay }; }
 function clean(s) { // anything unknown or out of range falls back, so an old or odd save always loads
-  s = obj(s); const st = obj(s.stats), gk = obj(s.gk), kk = obj(s.kk), kn = obj(s.kn), cm = obj(s.camo), md = obj(s.med), o = { v: 3, all: s.all === true, t: num(s.t), xp: num(s.xp), name: typeof s.name === 'string' && s.name.trim() ? s.name.trim().slice(0, 16) : 'You', stats: {}, gk: {}, kk: {}, kn: {}, camo: {}, med: {} };
+  s = obj(s); const st = obj(s.stats), gk = obj(s.gk), kk = obj(s.kk), kn = obj(s.kn), cm = obj(s.camo), md = obj(s.med), o = { v: 3, all: s.all === true, key: /^[\w-]{43}$/.test(s.key) ? s.key : '', t: num(s.t), xp: num(s.xp), name: typeof s.name === 'string' && s.name.trim() ? s.name.trim().slice(0, 16) : 'You', stats: {}, gk: {}, kk: {}, kn: {}, camo: {}, med: {} };
   for (const k of STATS) o.stats[k] = num(st[k]); o.stats.best = Math.max(o.stats.best, num(s.best)); for (const [n] of STREAKS) o.med[n] = num(md[n]);
   for (const g in GUNS) { const q = obj(gk[g]); o.gk[g] = {}; for (const k of GK) o.gk[g][k] = num(q[k]); o.camo[g] = CAMOS[cm[g]] && !CAMOS[cm[g]].wear ? cm[g] : 'none'; }
   for (const k in KNIVES) { const q = obj(kn[k]); o.kk[k] = num(kk[k]); o.kn[k] = { fin: FINISHES[q.fin] ? q.fin : FINISHES[s.fin] ? s.fin : 'sunset', grip: GRIPS[q.grip] ? q.grip : GRIPS[s.grip] ? s.grip : 0 }; }
@@ -43,6 +43,10 @@ function clean(s) { // anything unknown or out of range falls back, so an old or
 }
 let raw = {}; try { raw = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { }
 export const save = clean(raw); let uid = typeof raw?.uid === 'string' ? raw.uid : null;
+// on the public site, having everything unlocked takes the owner's key. Only its fingerprint is here, so reading this file does not help
+const SITE = !!document.querySelector('meta[name="slipknife-server"]')?.content.trim(), OWNER = '38b0ecc171eb7c96a899f8ffd244dad091dfbe3b0f0506038edbb5259791ba28';
+const owns = async k => { if (!k) return false; try { return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(k)))].map(b => b.toString(16).padStart(2, '0')).join('') === OWNER; } catch { return false; } };
+if (SITE) save.all = await owns(save.key);
 Object.defineProperties(save, { gun: { get() { return this.classes[this.cls].gun; }, set(v) { this.classes[this.cls].gun = v; } }, knife: { get() { return this.classes[this.cls].knife; }, set(v) { this.classes[this.cls].knife = v; } }, fin: { get() { return this.kn[this.knife].fin; }, set(v) { this.kn[this.knife].fin = v; } }, grip: { get() { return this.kn[this.knife].grip; }, set(v) { this.kn[this.knife].grip = v; } } });
 export const className = i => save.classes[i].name;
 export const need = l => 350 + l * 150; export const level = (xp = save.xp) => { let l = 1, x = xp; while (x >= need(l)) { x -= need(l); l++; } return { l, x, n: need(l) }; };
@@ -70,7 +74,7 @@ export const freshDay = () => { save.ch = daily(save.ch); };
 
 /* ---------- saving ---------- */
 const most = (a, b) => { if (typeof a === 'number' && typeof b === 'number') return Math.max(a, b); if (a && typeof a === 'object') { const o = {}; for (const k in a) o[k] = most(a[k], b?.[k]); return o; } return a; };
-function absorb(r) { r = clean(r); const newer = r.t > save.t; save.all ||= r.all; for (const k of ['xp', 'stats', 'gk', 'kk', 'med']) save[k] = most(save[k], r[k]); if (r.ch.day === save.ch.day && r.ch.l.every((c, i) => c.i === save.ch.l[i].i)) save.ch.l.forEach((c, i) => { c.n = Math.max(c.n, r.ch.l[i].n); c.done ||= r.ch.l[i].done; }); if (newer) for (const k of ['name', 'kn', 'camo', 'cls', 'classes', 'op', 'wear', 'out', 'glove', 'emblem', 'banner', 'sens', 'fov', 'vol', 'skill', 'quality', 'mq', 'tc', 'clip', 'cross', 'toggleAds', 'map', 'mode', 't']) save[k] = r[k]; return newer; }
+function absorb(r) { r = clean(r); const newer = r.t > save.t; if (r.key) save.key = r.key; if (!SITE) save.all ||= r.all; for (const k of ['xp', 'stats', 'gk', 'kk', 'med']) save[k] = most(save[k], r[k]); if (r.ch.day === save.ch.day && r.ch.l.every((c, i) => c.i === save.ch.l[i].i)) save.ch.l.forEach((c, i) => { c.n = Math.max(c.n, r.ch.l[i].n); c.done ||= r.ch.l[i].done; }); if (newer) for (const k of ['name', 'kn', 'camo', 'cls', 'classes', 'op', 'wear', 'out', 'glove', 'emblem', 'banner', 'sens', 'fov', 'vol', 'skill', 'quality', 'mq', 'tc', 'clip', 'cross', 'toggleAds', 'map', 'mode', 't']) save[k] = r[k]; return newer; }
 let ref = null, dirty = false, busy = false, timer = 0, onChange = () => { }; export const cloud = { state: 'local' }; const plain = () => JSON.parse(JSON.stringify(save));
 const local = () => { try { localStorage.setItem(KEY, JSON.stringify({ ...plain(), uid })); } catch { if (cloud.state === 'local') cloud.state = 'none'; } };
 export function store(now) { save.t = Date.now(); local(); dirty = true; if (ref) { clearTimeout(timer); timer = setTimeout(push, now ? 0 : 2500); } }
@@ -88,7 +92,9 @@ export async function unpackProfile(t) { // progress here is never lowered; look
 export async function connect(cb) {
   onChange = cb; if (!window.claude?.use) return; try {
     const [db, user] = await Promise.all([claude.use('db'), claude.use('user')]), id = await user?.id?.(); if (!db || !id) return; const r = db.doc('data/users/' + id + '/profile'); const first = await new Promise((ok, no) => { let un; const t = setTimeout(() => { un?.(); no(0); }, 60000); un = r.onSnapshot(s => { if (s.metadata?.fromCache) return; clearTimeout(t); ok(s); setTimeout(() => un?.(), 0); }, e => { clearTimeout(t); no(e); }); });
-    if (uid && uid !== id) { const b = clean({}); for (const k in b) save[k] = b[k]; } uid = id; try { const a = await db.doc('data/users/' + id + '/unlock').get(); if (a.exists && a.data()?.all === true) save.all = true; } catch { } const had = save.t > 0 || save.xp > 0; if (first.exists) absorb(first.data()); local(); ref = r; cloud.state = 'cloud'; onChange(true); if (had) { dirty = true; push(); } else if (first.exists) dirty = false;
+    if (uid && uid !== id) { const b = clean({}); for (const k in b) save[k] = b[k]; } uid = id; try { const a = await db.doc('data/users/' + id + '/unlock').get(); if (a.exists && a.data()?.all === true) { save.all = true; if (/^[\w-]{43}$/.test(a.data().key)) save.key = a.data().key; } } catch { } const had = save.t > 0 || save.xp > 0; if (first.exists) absorb(first.data()); local(); ref = r; cloud.state = 'cloud'; onChange(true); if (had) { dirty = true; push(); } else if (first.exists) dirty = false;
   } catch { }
 }
+// another tab saved: take that in, so an older tab never writes over it
+addEventListener('storage', async e => { if (e.key !== KEY || !e.newValue) return; try { absorb(JSON.parse(e.newValue)); } catch { return; } if (SITE) save.all = await owns(save.key); onChange(true); });
 addEventListener('visibilitychange', () => { if (document.hidden && dirty && ref) { clearTimeout(timer); push(); } });

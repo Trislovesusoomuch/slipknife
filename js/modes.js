@@ -12,9 +12,11 @@ export const given = (mode, f) => mode === 'gun' ? LADDER[f.tier] === 'knife' ? 
 export const score = (mode, f) => mode === 'gun' ? f.tier : f.kills;
 export const rank = (mode, l) => [...l].sort((a, b) => score(mode, b) - score(mode, a) || b.kills - a.kills || a.deaths - b.deaths);
 // after a kill is counted. h.knife: it was a blade. Says who changed weapon and whether that wins it
-export function onKill(mode, by, o, h) {
+// lim: longer private matches also ask for more kills, or they would end early
+export const goal = (mode, len) => mode === 'gun' || !len ? MODES[mode].limit : MODES[mode].limit * len / 10;
+export function onKill(mode, by, o, h, lim = MODES[mode].limit) {
   const r = { up: false, down: false, win: false }; if (by === o) return r;
   if (mode === 'gun') { if (h.knife && o.tier > 0) { o.tier--; r.down = true; } if (LADDER[by.tier] !== 'knife') { by.tier++; r.up = true; } else if (h.knife) { by.tier = LADDER.length; r.win = true; } }
-  else { if (mode === 'one') { by.ammo++; r.up = true; } r.win = by.kills >= MODES[mode].limit; }
+  else { if (mode === 'one') { by.ammo++; r.up = true; } r.win = by.kills >= lim; }
   return r;
 }

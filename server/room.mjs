@@ -3,10 +3,10 @@ import { Body, C, H, rand, pick, clamp, wrapPi } from '../js/core.js';
 import { GUNS } from '../js/stats.js';
 import { Brain, SKILL } from '../js/bot.js';
 import { tuned, CARRY, SIDES, PARTS, THROWS, PERKS, fits } from '../js/loadout.js';
-import { MODES, LADDER, given, onKill, score } from '../js/modes.js';
+import { MODES, LADDER, given, onKill, score, goal } from '../js/modes.js';
 import { HIT, bodies, hurt, blast, slash } from '../js/combat.js';
 import { world, MAP_IDS } from './world.mjs';
-export const SEATS = 8; const GUN_IDS = Object.keys(GUNS), TICK = 1000 / 30, REST = 12, IDLE = 180e3;
+export const SEATS = 8; const GUN_IDS = Object.keys(GUNS), TICK = 1000 / 30, REST = 12, IDLE = 180e3, IDLE_PRIV = 900e3, HOLD = process.env.ROOM_HOLD ? +process.env.ROOM_HOLD : 600e3, LENS = [10, 20, 30, 60]; // minutes a private match can last; HOLD: how long an empty private room waits for people to come back
 const NAMES = ['kestrel', 'mira_x', 'Tobias', 'noodle', 'salt', 'orbit9', 'Fenn', 'halcyon', 'Pixl', 'juno', 'driftwood', 'Vex', 'marlow', 'quill', 'zephyr', 'Brine'], BOTGUNS = ['ar', 'ar', 'smg', 'smg', 'burst', 'lmg', 'lever', 'shotgun', 'sniper', 'bread', 'fish'];
 const r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000, num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi, word = (v, d) => typeof v === 'string' && /^[a-z0-9]{2,16}$/i.test(v) ? v : d, has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 export const cleanName = s => (typeof s === 'string' ? s.normalize('NFKC').replace(/[^\p{L}\p{N} _.\-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16) : '') || 'Player';
@@ -15,7 +15,9 @@ export function cleanKit(k) { // whatever a client claims to carry is checked ag
   return { gun, side: SIDES.includes(k.side) ? k.side : 'pistol', at, th: has(THROWS, k.th) ? k.th : 'knife', pk: has(PERKS, k.pk) ? k.pk : 'medic', kn: word(k.kn, 'karambit'), fin: word(k.fin, 'steel'), hilt: num(k.hilt, 0, 20) ? k.hilt | 0 : 0, cm: word(k.cm, 'none'), cs: word(k.cs, 'none'), op: word(k.op, 'rook'), out: word(k.out, 'aegean'), gl: word(k.gl, 'ink'), w: { c: word(w.c, 'none'), v: word(w.v, 'none'), h: word(w.h, 'none') } };
 }
 export class Room {
-  constructor(o) { this.code = o.code; this.priv = !!o.priv; this.bots = o.bots !== false; this.skill = has(SKILL, o.skill) ? o.skill : 'normal'; this.seats = Array(SEATS).fill(null); this.onEmpty = o.onEmpty; this.shots = []; this.now = 0; this.idleAt = 0; this.start(o.map, o.mode); this.last = performance.now(); this.timer = setInterval(() => { try { this.tick(); } catch (e) { console.error('room', this.code, e); this.close('Something went wrong in that match.'); } }, TICK); }
+  constructor(o) { this.code = o.code; this.priv = !!o.priv; this.len = this.priv ? LENS.includes(o.len) ? o.len : 20 : 0; this.bots = o.bots !== false; this.skill = has(SKILL, o.skill) ? o.skill : 'normal'; this.seats = Array(SEATS).fill(null); this.onEmpty = o.onEmpty; this.shots = []; this.now = 0; this.idleAt = 0; this.start(o.map, o.mode); this.run(); }
+  run() { clearTimeout(this.hold); this.hold = null; clearInterval(this.timer); this.last = performance.now(); this.timer = setInterval(() => { try { this.tick(); } catch (e) { console.error('room', this.code, e); this.close('Something went wrong in that match.'); } }, TICK); }
+  rest() { clearInterval(this.timer); this.hold = setTimeout(() => this.close(), HOLD); this.hold.unref(); } // nobody here: the clock stops, the code keeps working
   get list() { return this.seats.filter(Boolean); } get humans() { return this.list.filter(f => f.ws); }
   get solids() { return this.w.solids; } get nav() { return this.w.nav; } get fighters() { return this.fl; } get oneShot() { return this.mode === 'one'; }
   // what a bot brain expects of its game
@@ -23,7 +25,7 @@ export class Room {
 
   /* ---------- match ---------- */
   start(map, mode) {
-    this.map = MAP_IDS.includes(map) ? map : pick(MAP_IDS); this.mode = has(MODES, mode) ? mode : 'ffa'; this.w = world(this.map); this.G = this.game(); this.clock = MODES[this.mode].time; this.over = 0; this.nuk = null; this.shots.length = 0;
+    this.map = MAP_IDS.includes(map) ? map : pick(MAP_IDS); this.mode = has(MODES, mode) ? mode : 'ffa'; this.w = world(this.map); this.G = this.game(); this.clock = this.len ? this.len * 60 : MODES[this.mode].time; this.lim = goal(this.mode, this.len); this.over = 0; this.nuk = null; this.shots.length = 0;
     for (const f of this.list) { f.kills = f.deaths = f.streak = f.tier = 0; f.alive = false; f.respawn = 0; f.ready = !f.ws; f.body = new Body(this.w.solids); f.hist = []; f.nuke = false; if (f.brain) f.brain = new Brain(f, this.G); }
     this.fill(); for (const f of this.humans) this.welcome(f);
   }
@@ -31,13 +33,13 @@ export class Room {
   low(f) { if (this.mode !== 'gun') return 0; const l = this.list.filter(q => q !== f).map(q => q.tier); return l.length ? Math.min(...l) : 0; }
   blank(id) { return { id, name: '', body: new Body(this.w.solids), hp: 100, alive: false, kills: 0, deaths: 0, streak: 0, tier: 0, gun: 'ar', G: tuned('ar'), ammo: 30, rel: 0, cd: 0, pitch: 0, spread: 0, last: -9, shield: 0, respawn: .1, hist: [], n: 0, ws: null, brain: null, danceT: 0, gr: 0, grT: -9, noDance: 0, slot: 0, flags: 0 }; }
   info(f) { return f.brain ? { i: f.id, n: f.name, b: 1 } : { i: f.id, n: f.name, b: 0, ...f.look }; }
-  welcome(f) { f.ready = false; f.alive = false; this.send(f, { t: 'w', id: f.id, code: this.code, priv: this.priv, map: this.map, mode: this.mode, c: r2(this.clock), T: Math.round(this.now), p: this.list.map(q => this.info(q)) }); }
+  welcome(f) { f.ready = false; f.alive = false; this.send(f, { t: 'w', id: f.id, code: this.code, priv: this.priv, map: this.map, mode: this.mode, lim: this.lim, c: r2(this.clock), T: Math.round(this.now), p: this.list.map(q => this.info(q)) }); }
   join(ws, name, kit) {
-    let i = this.seats.findIndex(s => !s); if (i < 0) { const b = this.list.filter(f => f.brain).sort((a, c) => score(this.mode, a) - score(this.mode, c))[0]; if (!b) return null; i = b.id; }
+    if (this.hold) this.run(); let i = this.seats.findIndex(s => !s); if (i < 0) { const b = this.list.filter(f => f.brain).sort((a, c) => score(this.mode, a) - score(this.mode, c))[0]; if (!b) return null; i = b.id; }
     const f = this.seats[i] = this.blank(i), used = this.humans.map(q => q.name); let n = name, k = 2; while (used.includes(n)) n = name.slice(0, 13) + ' ' + k++; f.name = n; f.ws = ws; f.look = f.kit = kit; f.tier = this.low(f); f.seen = this.now; f.budget = 6; f.mt = this.now; f.tok = 1; this.fl = this.list; this.welcome(f); this.all({ t: 'i', p: this.info(f) }, f); return f;
   }
-  leave(f) { if (this.seats[f.id] !== f) return; this.seats[f.id] = null; f.ws = null; f.alive = false; if (this.humans.length) { this.all({ t: 'l', i: f.id }); this.fill(); } else { this.fl = this.list; this.close(); } }
-  close(why) { if (this.dead) return; this.dead = true; clearInterval(this.timer); for (const f of this.humans) f.ws.close(1000, why || ''); this.onEmpty?.(this); }
+  leave(f) { if (this.seats[f.id] !== f) return; this.seats[f.id] = null; f.ws = null; f.alive = false; if (this.humans.length) { this.all({ t: 'l', i: f.id }); this.fill(); } else { this.fl = this.list; if (this.priv && HOLD > 0 && !this.dead) this.rest(); else this.close(); } }
+  close(why) { if (this.dead) return; this.dead = true; clearInterval(this.timer); clearTimeout(this.hold); for (const f of this.humans) f.ws.close(1000, why || ''); this.onEmpty?.(this); }
 
   /* ---------- talking ---------- */
   send(f, m) { f.ws?.send(typeof m === 'string' ? m : JSON.stringify(m)); }
@@ -112,7 +114,7 @@ export class Room {
     if (by.ws) this.send(by, { t: 'h', o: o.id, a: show, h: h.head ? 1 : 0, d: o.hp <= 0 ? 1 : 0, x: r2(h.x), y: r2(h.y), z: r2(h.z) }); if (o.ws) this.send(o, { t: 'u', i: by.id, a: Math.min(100, amt), hp: Math.max(0, Math.round(o.hp)) }); else o.brain.hurtBy(by); if (o.hp <= 0) this.kill(o, by, h);
   }
   kill(o, by, h) {
-    o.alive = false; o.deaths++; o.streak = 0; o.respawn = o.ws ? 2 : 2.8; const self = o === by; let R = {}; if (!self) { by.kills++; by.streak++; R = onKill(this.mode, by, o, h); if (by.alive) by.hp = Math.min(100, by.hp + (h.knife ? 100 : 35)); if (by.perk === 'rush' && !h.knife && !h.frag) { by.ammo = by.G.mag; by.am2 = by.G2?.mag || 0; by.rl = [0, 0]; } if (by.streak === 30 && this.mode === 'ffa') by.nuke = true; } const am = by.ammo; if (this.mode === 'gun' && R.up && by.alive) this.arm(by);
+    o.alive = false; o.deaths++; o.streak = 0; o.respawn = o.ws ? 2 : 2.8; const self = o === by; let R = {}; if (!self) { by.kills++; by.streak++; R = onKill(this.mode, by, o, h, this.lim); if (by.alive) by.hp = Math.min(100, by.hp + (h.knife ? 100 : 35)); if (by.perk === 'rush' && !h.knife && !h.frag) { by.ammo = by.G.mag; by.am2 = by.G2?.mag || 0; by.rl = [0, 0]; } if (by.streak === 30 && this.mode === 'ffa') by.nuke = true; } const am = by.ammo; if (this.mode === 'gun' && R.up && by.alive) this.arm(by);
     this.all({ t: 'k', o: o.id, b: by.id, w: h.w, h: h.head ? 1 : 0, kn: h.knife ? 1 : 0, th: h.thrown ? 1 : 0, fr: h.frag ? 1 : 0, bk: h.back ? 1 : 0, dx: r2(h.dx || 0), dz: r2(h.dz || 0), bt: by.tier, ot: o.tier, am: this.mode === 'one' ? am : 0, s: by.streak }); if (R.win) this.finish();
   }
   nuke(f) { if (!f.nuke || this.nuk || this.mode !== 'ffa') return; f.nuke = false; this.nuk = { by: f, t: 0 }; this.all({ t: 'nk', i: f.id }); }
@@ -127,7 +129,7 @@ export class Room {
     for (const f of this.fl) {
       f.cd -= dt; f.shield -= dt; f.spread *= Math.exp(-8 * dt); if (f.alive && f.hp < 100 && this.now - f.last > (f.perk === 'medic' ? 2000 : 4500)) f.hp = Math.min(100, f.hp + (f.perk === 'medic' ? 44 : 22) * dt);
       if (!f.alive) { if (f.ready && !boom && (f.respawn -= dt) <= 0) this.spawn(f); } else if (f.brain && f.rel > 0 && (f.rel -= dt) <= 0) f.ammo = f.G.mag;
-      if (f.alive && f.body.y < -20) { if (f.ws) this.kill(f, f, { w: 'fell' }); else { f.alive = false; f.respawn = 0; } } if (f.ws && this.now - f.seen > IDLE) f.ws.close(1000, 'You were away for a while, so your seat went to someone else.');
+      if (f.alive && f.body.y < -20) { if (f.ws) this.kill(f, f, { w: 'fell' }); else { f.alive = false; f.respawn = 0; } } if (f.ws && this.now - f.seen > (this.priv ? IDLE_PRIV : IDLE)) f.ws.close(1000, 'You were away for a while, so your seat went to someone else.');
     }
     if (!boom) { this.acc = Math.min(.1, (this.acc || 0) + dt); while (this.acc >= 1 / 60) { this.acc -= 1 / 60; for (const f of this.fl) if (f.brain && f.alive) { const b = f.body; if (f.danceT > 0) { f.danceT -= 1 / 60; b.step(1 / 60, 0, 0, false, false, 5); } else f.brain.think(1 / 60); for (const p of this.w.pads) if (Math.hypot(b.x - p.x, b.z - p.z) < p.r && b.y < p.y + .35 && b.vy < 3) { b.vy = p.v; b.g = false; b.coyote = 0; b.sliding = false; b.y += .02; } b.ev = 0; if (this.over) return; } this.fly(1 / 60); if (this.over) return; } this.apart(dt); }
     const T = Math.round(this.now), P = []; for (const f of this.fl) { const b = f.body, fl = (b.crouching ? 1 : 0) | (b.sliding ? 2 : 0) | (b.g ? 4 : 0) | (f.blade || f.slot === 2 || (this.mode === 'one' && f.ammo <= 0) ? 8 : 0) | (f.alive ? 16 : 0) | (f.danceT > 0 ? 32 : 0) | (f.shield > 0 ? 64 : 0); f.hist.push({ t: this.now, x: b.x, y: b.y, z: b.z, h: b.h, yaw: b.yaw }); if (f.hist.length > 20) f.hist.shift(); P.push([f.id, r2(b.x), r2(b.y), r2(b.z), r3(b.yaw), r2(f.pitch), fl, GUN_IDS.indexOf(f.slot === 1 && f.kit && f.G2 ? f.kit.side : f.gun), Math.max(0, Math.ceil(f.hp)), f.kills, f.deaths, f.tier]); }

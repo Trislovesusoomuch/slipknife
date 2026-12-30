@@ -63,7 +63,11 @@ const commit = what => { store(); play('ui'); draw(); ui.changed(what); };
 // playing with other people. Only offered where the page comes with a match server
 const say = t => { $('#mpsay').textContent = t; };
 export function openMp(code) { $('#mpwhat').textContent = `${MODES[save.mode].name}, on whichever map is up. Pick another mode on the home screen.`; say(''); if (code) $('#roomcode').value = code; if (!$('#mp').open) $('#mp').showModal(); }
-async function openMove() { const T = $('#mvcode'), S = $('#mvsay'); play('ui'); S.textContent = ''; T.value = ''; $('#mv').showModal(); try { T.value = await packProfile(); } catch { S.textContent = 'This browser is too old to make a code.'; } }
+export async function openMove(code) {
+  const T = $('#mvcode'), S = $('#mvsay'), D = $('#mv'), make = async () => { try { T.value = await packProfile(); return true; } catch { S.textContent = 'This browser is too old to make a code.'; } }; S.textContent = ''; T.value = code || ''; if (!D.open) D.showModal();
+  if (code) { S.textContent = 'This link holds a profile. Press Use code to load it here.'; $('#mvuse').focus(); return; } play('ui'); if (!await make() || !window.claude?.use || cloud.state !== 'local') return;
+  const first = T.value; T.value = ''; $('#mvcopy').disabled = true; S.textContent = 'Loading your account first, so nothing is left out.'; for (let i = 0; i < 80 && D.open && cloud.state === 'local'; i++) await new Promise(r => setTimeout(r, 500)); $('#mvcopy').disabled = false; if (!D.open || T.value) return; if (cloud.state === 'local') { T.value = first; S.textContent = 'Your account did not load, so this code only holds what is saved in this browser.'; } else { S.textContent = ''; await make(); }
+}
 function bindMove() {
   const T = $('#mvcode'), S = $('#mvsay'); $('#mvx').onclick = () => $('#mv').close();
   $('#mvcopy').onclick = async () => { T.focus(); T.select(); try { await navigator.clipboard.writeText(T.value); S.textContent = 'Copied. Paste it on the other page.'; } catch { S.textContent = document.execCommand?.('copy') ? 'Copied. Paste it on the other page.' : 'Selected. Copy it from the box.'; } };
@@ -71,7 +75,7 @@ function bindMove() {
   $('#mvuse').onclick = async () => { try { const n = await unpackProfile(T.value); S.textContent = `Done. Welcome back, ${n}. Reloading.`; setTimeout(() => location.reload(), 900); } catch (e) { S.textContent = e.message; } };
 }
 function bindMp() {
-  const ask = r => { play('ui'); ui.online({ mode: save.mode, map: save.map, ...r }, say); }; $('#quick').onclick = () => ask({ go: 'quick' }); $('#make').onclick = () => ask({ go: 'make', bots: $('#fill').checked, skill: save.skill }); $('#mpx').onclick = () => $('#mp').close();
+  const ask = r => { play('ui'); ui.online({ mode: save.mode, map: save.map, ...r }, say); }; $('#quick').onclick = () => ask({ go: 'quick' }); $('#make').onclick = () => ask({ go: 'make', bots: $('#fill').checked, skill: save.skill, len: +$('#len').value }); $('#mpx').onclick = () => $('#mp').close();
   $('#byCode').onsubmit = e => { e.preventDefault(); const c = $('#roomcode').value.trim().toUpperCase(); if (c.length !== 5) return say('Room codes have 5 letters.'); ask({ go: 'code', code: c }); };
 }
 export function bind() {
